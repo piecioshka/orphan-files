@@ -71,8 +71,8 @@
     "@babel/parser": "^7.28.5",
     "@babel/traverse": "^7.28.5",
     "@babel/types": "^7.28.5",
-    "glob": "^13.0.0",
-    "minimatch": "^10.1.1",
+    "glob": "^15.0.0",
+    "minimatch": "^11.0.10",
     "minimist": "^1.2.8"
   },
   "devDependencies": {
@@ -89,5 +89,13 @@
   "homepage": "https://github.com/piecioshka/orphan-files#readme",
   "bugs": {
     "url": "https://github.com/piecioshka/orphan-files/issues"
+  },
+  "peerDependencies": {
+    "md-to-pdf": "^5.2.5"
+  },
+  "peerDependenciesMeta": {
+    "md-to-pdf": {
+      "optional": true
+    }
   }
 }

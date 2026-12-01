@@ -199,8 +199,27 @@ describe("formatPdfMarkdown", () => {
     ];
     const out = formatPdfMarkdown(entries, meta);
     expect(out).toContain("## Unused files (2)");
-    expect(out).toContain("- `a.js` (100 B)");
-    expect(out).toContain("- `b.js` (2.0 KB)");
+    expect(out).toContain("- <code>a.js</code> (100 B)");
+    expect(out).toContain("- <code>b.js</code> (2.0 KB)");
+  });
+
+  it("escapes file names so they cannot inject images, links or HTML", () => {
+    const entries = [
+      { rel: "![x](http://evil.test/p.png).js", size: 1 },
+      { rel: "<img src=http://evil.test/q.png>.js", size: 1 },
+      { rel: "`break`out.js", size: 1 },
+    ];
+    const out = formatPdfMarkdown(entries, {
+      ...meta,
+      projectDir: "/abs/![p](evil.png)",
+    });
+    expect(out).not.toContain("![");
+    expect(out).not.toContain("](");
+    expect(out).not.toContain("<img");
+    expect(out).not.toMatch(/(^|[^\\])`/);
+    expect(out).toContain("\\!\\[x\\]\\(http://evil.test/p.png\\).js");
+    expect(out).toContain("&lt;img src=http://evil.test/q.png&gt;.js");
+    expect(out).toContain("**Project:** \\!\\[p\\]\\(evil.png\\)");
   });
 });
 

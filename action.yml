@@ -67,8 +67,14 @@ runs:
           REPORT="$(mktemp)"
         fi
 
+        # PDF output needs the optional md-to-pdf peer installed alongside.
+        PACKAGES=(-p "orphan-files@$VERSION")
+        if [ "$FORMAT" = "pdf" ]; then
+          PACKAGES+=(-p "md-to-pdf@5.2.5")
+        fi
+
         STATUS=0
-        npx --yes "orphan-files@$VERSION" "$DIRECTORY" \
+        npx --yes "${PACKAGES[@]}" orphan-files "$DIRECTORY" \
           --format "$FORMAT" "${EXTRA[@]}" < /dev/null > "$REPORT" || STATUS=$?
 
         # Without an output-file the report is the step's own stdout.

@@ -1,7 +1,7 @@
 # orphan-files
 
 <p align="center">
-  <img src="assets/logo.svg" width="128" alt="orphan-files logo"/>
+  <img src="https://raw.githubusercontent.com/piecioshka/orphan-files/main/assets/logo.svg" width="128" alt="orphan-files logo"/>
 </p>
 
 <!-- prettier-ignore-start -->
@@ -134,6 +134,8 @@ orphan-files --init
 | `--init` | Write a starter config file, then exit |
 | `-v, --version` | Print version |
 | `-h, --help` | Show help |
+
+> [!NOTE] `--format pdf` renders the report with [md-to-pdf](https://www.npmjs.com/package/md-to-pdf), an optional peer dependency. Install it next to orphan-files (`npm install --save-dev md-to-pdf`) or run `npx -p orphan-files -p md-to-pdf orphan-files --format pdf`. The report is written to `orphan-files-report.pdf`; md-to-pdf only ever serves an empty temporary directory and Chrome runs without network access.
 
 ### Incremental adoption (baseline)
 

@@ -2,12 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import path from "path";
 import fs from "fs";
 import os from "os";
-
-vi.mock("child_process", () => ({
-  execSync: vi.fn(),
-}));
-
-const { execSync } = await import("child_process");
+import http from "http";
 
 describe("showHelp", () => {
   it("prints help text to stdout", async () => {
@@ -28,7 +23,6 @@ describe("run", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(execSync).mockReset();
   });
 
   afterEach(() => {
@@ -185,53 +179,162 @@ describe("run", () => {
   });
 
   describe("pdf format", () => {
-    it("calls execSync to generate PDF when no unused files", async () => {
-      vi.mocked(execSync).mockImplementation(() => {});
+    // A stand-in for md-to-pdf, installed into the scanned project the same
+    // way a user would install it. It forwards to a hook owned by the test.
+    function installFakeMdToPdf(dir) {
+      const pkgDir = path.join(dir, "node_modules", "md-to-pdf");
+      fs.mkdirSync(pkgDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkgDir, "package.json"),
+        JSON.stringify({
+          name: "md-to-pdf",
+          version: "5.2.5",
+          main: "index.js",
+        }),
+      );
+      fs.writeFileSync(
+        path.join(pkgDir, "index.js"),
+        "exports.mdToPdf = (input, config) => globalThis.__mdToPdfHook(input, config);\n",
+      );
+    }
+
+    // Serves a directory the way md-to-pdf does while rendering: plain HTTP
+    // on every interface, dotfiles included.
+    function serveDirectory(root) {
+      const server = http.createServer((req, res) => {
+        const file = path.join(root, decodeURIComponent(req.url));
+        if (fs.existsSync(file) && fs.statSync(file).isFile()) {
+          res.end(fs.readFileSync(file));
+        } else {
+          res.statusCode = 404;
+          res.end();
+        }
+      });
+      return new Promise((resolve) => server.listen(0, () => resolve(server)));
+    }
+
+    async function fetchStatus(server, urlPath) {
+      const { port } = server.address();
+      const res = await fetch(`http://127.0.0.1:${port}${urlPath}`);
+      await res.text();
+      return res.status;
+    }
+
+    let calls;
+
+    beforeEach(() => {
+      calls = [];
+      globalThis.__mdToPdfHook = async (input, config) => {
+        calls.push({
+          input,
+          config,
+          basedirExists: fs.existsSync(config.basedir),
+          basedirFiles: fs.readdirSync(config.basedir),
+        });
+        return { content: Buffer.from("%PDF-fake") };
+      };
+    });
+
+    afterEach(() => {
+      delete globalThis.__mdToPdfHook;
+    });
+
+    it("does not expose the project's .env over HTTP while rendering", async () => {
+      installFakeMdToPdf(tmpDir);
+      fs.writeFileSync(path.join(tmpDir, ".env"), "SECRET_TOKEN=leak-me");
+      fs.writeFileSync(path.join(tmpDir, "a.js"), "// nothing");
+
+      const statuses = {};
+      globalThis.__mdToPdfHook = async (input, config) => {
+        // Control: serving the project directory would leak the secret.
+        const projectServer = await serveDirectory(tmpDir);
+        statuses.project = await fetchStatus(projectServer, "/.env");
+        projectServer.close();
+        // What md-to-pdf actually serves during the render.
+        const server = await serveDirectory(config.basedir);
+        statuses.basedir = await fetchStatus(server, "/.env");
+        server.close();
+        return { content: Buffer.from("%PDF-fake") };
+      };
+
+      await cli(tmpDir, "--format", "pdf", "--config", "nonexistent.js");
+      expect(statuses.project).toBe(200);
+      expect(statuses.basedir).toBe(404);
+    });
+
+    it("renders from an empty private basedir outside the project", async () => {
+      installFakeMdToPdf(tmpDir);
+      fs.writeFileSync(path.join(tmpDir, ".env"), "SECRET_TOKEN=leak-me");
+      fs.writeFileSync(path.join(tmpDir, "a.js"), "// nothing");
+      await cli(tmpDir, "--format", "pdf", "--config", "nonexistent.js");
+
+      expect(calls).toHaveLength(1);
+      const [{ input, config, basedirExists, basedirFiles }] = calls;
+      expect(path.relative(tmpDir, config.basedir).startsWith("..")).toBe(true);
+      expect(basedirExists).toBe(true);
+      expect(basedirFiles).toEqual([]);
+      // The basedir is removed once rendering is done.
+      expect(fs.existsSync(config.basedir)).toBe(false);
+      // Markdown goes in as content, never as a file inside the project.
+      expect(input.content).toContain("<code>a.js</code>");
+      expect(input.path).toBeUndefined();
+    });
+
+    it("launches Chrome without network access", async () => {
+      installFakeMdToPdf(tmpDir);
+      await cli(tmpDir, "--format", "pdf", "--config", "nonexistent.js");
+      expect(calls[0].config.launch_options.args).toContain(
+        "--proxy-server=http://127.0.0.1:9",
+      );
+    });
+
+    it("writes the PDF and leaves no markdown in the project", async () => {
+      installFakeMdToPdf(tmpDir);
       fs.writeFileSync(path.join(tmpDir, "index.js"), `import './b.js';`);
       fs.writeFileSync(path.join(tmpDir, "b.js"), `export const x = 1;`);
       await cli(tmpDir, "--format", "pdf", "--config", "nonexistent.js");
-      expect(execSync).toHaveBeenCalledWith(
-        expect.stringContaining("md-to-pdf"),
-        expect.any(Object),
+      const pdf = path.join(tmpDir, "orphan-files-report.pdf");
+      expect(fs.readFileSync(pdf, "utf-8")).toBe("%PDF-fake");
+      expect(fs.existsSync(path.join(tmpDir, "orphan-files-report.md"))).toBe(
+        false,
       );
       expect(process.exit).not.toHaveBeenCalledWith(1);
     });
 
-    it("calls execSync and exits 1 when unused files found", async () => {
-      vi.mocked(execSync).mockImplementation(() => {});
+    it("exits 1 when unused files are found", async () => {
+      installFakeMdToPdf(tmpDir);
       fs.writeFileSync(path.join(tmpDir, "a.js"), "// nothing");
       await cli(tmpDir, "--format", "pdf", "--config", "nonexistent.js");
-      expect(execSync).toHaveBeenCalled();
+      expect(calls).toHaveLength(1);
       expect(process.exit).toHaveBeenCalledWith(1);
     });
 
-    it("prints error and exits 1 when PDF generation fails", async () => {
-      vi.mocked(execSync).mockImplementation(() => {
-        throw new Error("npx not found");
-      });
+    it("prints an install hint and exits 1 when md-to-pdf is missing", async () => {
       fs.writeFileSync(path.join(tmpDir, "a.js"), "// nothing");
       await cli(tmpDir, "--format", "pdf", "--config", "nonexistent.js");
       expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining("PDF generation failed"),
+        expect.stringContaining("npm install --save-dev md-to-pdf"),
       );
       expect(process.exit).toHaveBeenCalledWith(1);
+      expect(fs.existsSync(path.join(tmpDir, "orphan-files-report.pdf"))).toBe(
+        false,
+      );
     });
 
-    it("skips md unlink when file was never written (writeFileSync mocked)", async () => {
-      vi.mocked(execSync).mockImplementation(() => {
-        throw new Error("fail");
-      });
+    it("cleans up and exits 1 when rendering fails", async () => {
+      installFakeMdToPdf(tmpDir);
+      let basedir;
+      globalThis.__mdToPdfHook = async (input, config) => {
+        basedir = config.basedir;
+        throw new Error("Chrome crashed");
+      };
       fs.writeFileSync(path.join(tmpDir, "a.js"), "// nothing");
-      // mock writeFileSync so the md file is never created on disk
-      const writeSpy = vi
-        .spyOn(fs, "writeFileSync")
-        .mockImplementationOnce(() => {});
       await cli(tmpDir, "--format", "pdf", "--config", "nonexistent.js");
       expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining("PDF generation failed"),
+        expect.stringContaining("PDF generation failed: Chrome crashed"),
       );
       expect(process.exit).toHaveBeenCalledWith(1);
-      writeSpy.mockRestore();
+      expect(fs.existsSync(basedir)).toBe(false);
     });
   });
 });
