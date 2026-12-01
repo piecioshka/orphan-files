@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### [v1.1.0](https://github.com/piecioshka/orphan-files/compare/v1.0.5...v1.1.0)
+
+> 1 December 2026
+
+- fix(pdf): stop md-to-pdf from serving the project over the network [`01a8f5a`](https://github.com/piecioshka/orphan-files/commit/01a8f5ad9e652364b6634b4778623cb1f0defa6d)
+
 #### [v1.0.5](https://github.com/piecioshka/orphan-files/compare/v1.0.4...v1.0.5)
 
 > 13 November 2026
