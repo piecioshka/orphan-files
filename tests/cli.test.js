@@ -178,6 +178,24 @@ describe("run", () => {
     });
   });
 
+  it("hints at entry points when every file is unused", async () => {
+    fs.writeFileSync(path.join(tmpDir, "a.js"), "// nothing");
+    fs.writeFileSync(path.join(tmpDir, "b.js"), "// nothing");
+    await cli(tmpDir, "--config", "nonexistent.js");
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("check your entry points"),
+    );
+  });
+
+  it("does not hint at entry points when some files are used", async () => {
+    fs.writeFileSync(path.join(tmpDir, "index.js"), `import './b.js';`);
+    fs.writeFileSync(path.join(tmpDir, "b.js"), `export const x = 1;`);
+    fs.writeFileSync(path.join(tmpDir, "c.js"), "// nothing");
+    await cli(tmpDir, "--config", "nonexistent.js");
+    const errors = console.error.mock.calls.flat().join("\n");
+    expect(errors).not.toContain("check your entry points");
+  });
+
   describe("pdf format", () => {
     // A stand-in for md-to-pdf, installed into the scanned project the same
     // way a user would install it. It forwards to a hook owned by the test.
@@ -299,6 +317,32 @@ describe("run", () => {
         false,
       );
       expect(process.exit).not.toHaveBeenCalledWith(1);
+    });
+
+    it("writes the PDF and its markdown into --out", async () => {
+      installFakeMdToPdf(tmpDir);
+      fs.writeFileSync(path.join(tmpDir, "a.js"), "// nothing");
+      await cli(
+        tmpDir,
+        "--format",
+        "pdf",
+        "--out",
+        "tmp/reports",
+        "--config",
+        "nonexistent.js",
+      );
+      const outDir = path.join(tmpDir, "tmp", "reports");
+      expect(
+        fs.readFileSync(path.join(outDir, "orphan-files-report.pdf"), "utf-8"),
+      ).toBe("%PDF-fake");
+      const markdown = fs.readFileSync(
+        path.join(outDir, "orphan-files-report.md"),
+        "utf-8",
+      );
+      expect(markdown).toBe(calls[0].input.content);
+      expect(fs.existsSync(path.join(tmpDir, "orphan-files-report.pdf"))).toBe(
+        false,
+      );
     });
 
     it("exits 1 when unused files are found", async () => {

@@ -26,7 +26,7 @@ npx orphan-files
 
 Most tools ask _"does anything import this file?"_. That question misses **dead islands**: a group of files that import each other, but which nothing reachable ever imports. They keep each other "used" forever.
 
-`orphan-files` instead walks the import graph **from your entry points outwards** (`import`, `require`, dynamic `import()`, `import.meta.glob`, `jest.mock`, `export * from`, …). Anything the walk never reaches is unused - islands included.
+`orphan-files` instead walks the import graph **from your entry points outwards** (`import`, `require`, dynamic `import()`, `import.meta.glob`, `jest.mock`, `export * from`, …). Anything the walk never reaches is unused - islands included. If every file comes out unused, the entry point is usually not an importable module (an `index.html` with `<script src>`, a set of standalone scripts): the CLI says so and points you to `entry` in the config and `--why`.
 
 Here `report-builder` and `report-utils` import each other, and nothing else imports either of them. An `importedBy > 0` check calls both "used"; a reachability walk reports both:
 
@@ -111,6 +111,9 @@ orphan-files --why src/utils/helpers.ts
 orphan-files --format json
 orphan-files --format sarif > orphan.sarif
 
+# PDF report with its markdown, outside the project root
+orphan-files --format pdf --out tmp/orphan-files
+
 # scaffold a config file
 orphan-files --init
 ```
@@ -121,6 +124,7 @@ orphan-files --init
 | --- | --- |
 | `-c, --config <path>` | Config file (default: `orphan-files.config.{js,mjs,cjs,json}`) |
 | `-f, --format <type>` | Output: `cli`, `json`, `sarif`, `pdf` (default: `cli`) |
+| `--out <dir>` | With `--format pdf`, write the PDF and its markdown to `<dir>` (created if missing) |
 | `--sort <key>` | Sort unused files: `path`, `name`, `size` |
 | `--group` | Group unused files by directory |
 | `--why <file>` | Explain why a file is kept or unused, then exit |
@@ -135,7 +139,7 @@ orphan-files --init
 | `-v, --version` | Print version |
 | `-h, --help` | Show help |
 
-> [!NOTE] `--format pdf` renders the report with [md-to-pdf](https://www.npmjs.com/package/md-to-pdf), an optional peer dependency. Install it next to orphan-files (`npm install --save-dev md-to-pdf`) or run `npx -p orphan-files -p md-to-pdf orphan-files --format pdf`. The report is written to `orphan-files-report.pdf`; md-to-pdf only ever serves an empty temporary directory and Chrome runs without network access.
+> [!NOTE] `--format pdf` renders the report with [md-to-pdf](https://www.npmjs.com/package/md-to-pdf), an optional peer dependency. Install it next to orphan-files (`npm install --save-dev md-to-pdf`) or run `npx -p orphan-files -p md-to-pdf orphan-files --format pdf`. The report is written to `orphan-files-report.pdf` in the project root, or to `<dir>` together with `orphan-files-report.md` when you pass `--out <dir>`; md-to-pdf only ever serves an empty temporary directory and Chrome runs without network access.
 
 ### Incremental adoption (baseline)
 
