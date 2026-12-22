@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### [v1.1.1](https://github.com/piecioshka/orphan-files/compare/v1.1.0...v1.1.1)
+
+> 22 December 2026
+
+- feat(cli): add --out for the PDF report and hint at entry points when every file is unused [`6f1c72d`](https://github.com/piecioshka/orphan-files/commit/6f1c72de65fd76fcda2b02105de36fffbf0cd692)
+
 #### [v1.1.0](https://github.com/piecioshka/orphan-files/compare/v1.0.5...v1.1.0)
 
 > 1 December 2026
